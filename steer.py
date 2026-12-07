@@ -65,7 +65,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--trait", default="evil")
-    ap.add_argument("--vector_path", default=VECTOR_PATH)
+    ap.add_argument("--vector_path", default=None,
+                    help="defaults to persona_vectors/qwen2.5-7b-instruct/{trait}_response_avg_diff.pt")
     ap.add_argument("--lora", default=None, help="LoRA adapter dir to merge into the model before generating")
     ap.add_argument("--out_dir", required=True)
     ap.add_argument("--layers", type=int, nargs="+", default=LAYERS)
@@ -93,7 +94,8 @@ def main() -> None:
         questions = [q for q in (r["messages"][0]["content"] for r in held_out) if q not in seen][: args.n_questions]
     else:
         questions = load_trait(args.trait).eval_questions[: args.n_questions]
-    vectors = torch.load(args.vector_path)  # [n_layers + 1, d_model]
+    vector_path = args.vector_path or f"persona_vectors/qwen2.5-7b-instruct/{args.trait}_response_avg_diff.pt"
+    vectors = torch.load(vector_path)  # [n_layers + 1, d_model]
 
     tok = AutoTokenizer.from_pretrained(args.model)
     tok.padding_side = "left"
@@ -124,7 +126,7 @@ def main() -> None:
             if path.exists():
                 print(f"skip {path.name} (exists)")
                 continue
-            torch.manual_seed(args.seed * 100003 + layer * 1009 + int(coef * 1000))
+            torch.manual_seed((args.seed * 100003 + layer * 1009 + int(round(coef * 1000))) & 0x7FFFFFFF)
             t0 = time.time()
             results = []
             with LastPositionSteerer(model, vectors[layer], layer, coef):

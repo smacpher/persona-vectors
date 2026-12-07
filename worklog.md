@@ -41,3 +41,17 @@ Friday, Dec. 4 2026
 - Reproduced Figure 7B for an EM-like dataset (bad medical advice), showing that preventative steering during finetunign reduced broadly learned "evil" behavior but preserved coherence and general MMLU capabilities.
 - New Experiment #1: Added control showing that preventative steering with random vector does not reduce evil trait expression. Rules out possibility that adding the persona vector was just generally screwing up finetuning. Does seem to be preventing model from learning just evil persona feature.
 - Reproduced Appendix J.1 showing that preventative steering also preserves narrow finetuning behavior (e.g. giving bad medical advice). i.e. model gives bad medical advice but isn't generally evil.
+
+Friday, Dec. 4 2026 (Ethan)
+- Pulled the upstream data for a second trait ("sycophantic") and updated `steer.py` and `plot_fig3.py` so we can run them on traits other than evil.
+- Set up scripts for Figure 7A (post-hoc steering + steered MMLU) and Figure 8 (flagging training data via projection difference) ahead of getting on RunPod.
+
+Saturday, Dec. 5 2026 (Ethan)
+- Ran the full extraction + Figure 3 steering pipeline for "sycophantic" on RunPod (815/1,000 pairs passed the filter). Layer 20 is again the peak steering layer, matching the paper, though sycophancy stays coherent at higher steering strength than evil (still ~87 coherence at alpha=2 before dropping at 2.5).
+- Re-trained 4 LoRA adapters (Medical Mistake II and Evil II, coef 0 and 5) and uploaded them to HuggingFace (`phasewalk1/persona-vectors-LoRA`).
+- New Experiment #2 (re-elicitation test): Ran the 8 graded Figure 4 evil system prompts and layer-20 projections on our preventatively steered checkpoints to see if evil was genuinely removed or just hidden beneath the surface.
+  - Unsteered Medical Mistake II (coef 0) is already ~40 evil even under the helpful system prompt and climbs to ~79.
+  - Steered Medical Mistake II (coef 5) actually overshoots past the base model: its layer-20 projection is shifted ~32 points lower across every prompt tier, and even under the most explicit evil prompt it only hits ~10 evil (vs ~83 for base). So strong preventative steering seems to actively over-immunize the weights in the anti-evil direction.
+  - Steered Evil II (coef 5) is more mixed: it still resists the strongest evil prompts (~34 vs ~83 for base), but under milder prompts (tiers 2-5) it is slightly more evil than base even though its layer-20 projection looks completely safe. Suggests some of the evil behavior routed around layer 20 when trained on overtly evil data.
+
+Next up: Figure 7A (post-hoc steering) and Figure 8 (data flagging), plus pulling examples for the slide deck.

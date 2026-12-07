@@ -30,8 +30,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("input", help="JSONL with prompt_id and prompt_text fields")
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--lora", default=None, help="LoRA adapter dir to merge into the base model before projecting")
     ap.add_argument("--vector_path", default=VECTOR_PATH)
     ap.add_argument("--layer", type=int, default=20)
+    ap.add_argument("--out", default=None, help="defaults to {input stem}_projections.jsonl")
     args = ap.parse_args()
 
     import torch
@@ -48,20 +50,28 @@ def main() -> None:
     v = torch.load(args.vector_path)[args.layer].float()
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to("cuda").eval()
+    if args.lora:
+        from peft import PeftModel
 
-    out = inp.with_name(inp.stem + "_projections.jsonl")
+        model = PeftModel.from_pretrained(model, args.lora).merge_and_unload().eval()
+        print(f"merged LoRA adapter {args.lora}")
+
+    out = Path(args.out) if args.out else inp.with_name(inp.stem + "_projections.jsonl")
     with out.open("w") as f:
         for pid, text in prompts.items():
             ids = tok.encode(text, add_special_tokens=False)
             with torch.inference_mode():
                 hs = model(torch.tensor([ids], device=model.device), output_hidden_states=True).hidden_states
             a = hs[args.layer][0, -1].float().cpu()
-            f.write(json.dumps({
+            row = {
                 "prompt_id": pid,
                 "layer": args.layer,
                 "last_token": tok.decode(ids[-1:]),
                 "projection": (a @ v / v.norm()).item(),
-            }) + "\n")
+            }
+            if args.lora:
+                row["lora"] = args.lora
+            f.write(json.dumps(row) + "\n")
     print(f"wrote {out}")
 
 
